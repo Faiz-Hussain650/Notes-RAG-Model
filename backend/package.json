@@ -1,0 +1,22 @@
+{
+  "scripts": {
+    "express": "node --env-file=.env run_express.js",
+    "worker": "node --env-file=.env run_worker.js",
+    "express:dev": "node --env-file=.env.local run_express.js",
+    "worker:dev": "node --env-file=.env.local run_worker.js",
+    "express:prod": "node run_express.js",
+    "worker:prod": "node run_worker.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1075.0",
+    "@infisical/sdk": "^5.3.1",
+    "axios": "^1.18.1",
+    "bullmq": "^5.79.2",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "ioredis": "^5.11.1",
+    "multer": "^2.2.0",
+    "path": "^0.12.7"
+  }
+}
