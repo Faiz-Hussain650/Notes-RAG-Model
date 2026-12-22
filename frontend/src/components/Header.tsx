@@ -3,7 +3,6 @@ import { RotateCcw, FileText, CheckCircle2, BotMessageSquare } from 'lucide-reac
 
 interface HeaderProps {
   onReset: () => void
-  hasSession: boolean
   notesCount: number
   hasSyllabus: boolean
   isChatActive: boolean
@@ -18,9 +17,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="app-header">
       <div className="header-brand">
-        {/* <div className="brand-icon-wrapper"> */}
-          <BotMessageSquare className="brand-icon" size={35} />
-        {/* </div> */}
+        <BotMessageSquare className="brand-icon" size={35} />
         <div className="brand-text">
           <div className="brand-title-row">
             <span className="brand-title">NotesAssist</span>
@@ -56,4 +53,3 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   )
 }
-

@@ -1,13 +1,13 @@
 resource "cloudflare_pages_project" "RAG_Frontend" {
-  account_id = var.cloudflare_acc_id
-  name = "rag-app"
+  account_id        = var.cloudflare_acc_id
+  name              = "rag-app"
   production_branch = "main"
 }
 
 resource "cloudflare_pages_domain" "rag_domain" {
-  account_id = var.cloudflare_acc_id
+  account_id   = var.cloudflare_acc_id
   project_name = cloudflare_pages_project.RAG_Frontend.name
-  name = "rag-app.naamjaap.app"
+  name         = var.app_host
 }
 
 resource "cloudflare_dns_record" "rag_cname" {

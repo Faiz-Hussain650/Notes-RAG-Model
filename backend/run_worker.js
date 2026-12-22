@@ -1,22 +1,12 @@
-const dotenv = require("dotenv");
+const loadEnv = require('./load_env');
 
-async function startWorker() {
-    try {
-        if (process.env.MACHINE === "gpu") {
-            const loadSecrets = require("./load_secrets");
-            await loadSecrets();
-        } else {
-            dotenv.config();
-        }
-
-        require("./worker");
-
-        console.log("Worker initialized successfully");
-
-    } catch (error) {
-        console.error("Worker startup failed:", error);
-        process.exit(1);
-    }
+async function start() {
+    await loadEnv();
+    require('./worker');
+    console.log('Worker waiting for jobs');
 }
 
-startWorker();
+start().catch((err) => {
+    console.error('Startup failed:', err);
+    process.exit(1);
+});

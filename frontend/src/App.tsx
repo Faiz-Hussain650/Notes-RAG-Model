@@ -16,6 +16,9 @@ const SUGGESTION_PROMPTS = [
   'List high-yield definitions and formulas',
 ]
 
+const POLL_INTERVAL = 2000
+const MAX_POLLS = 300 // 10 minutes, the first PDF is slow because Docling downloads its models
+
 function App() {
   const [question, setQuestion] = useState('')
   const [notesFiles, setNotesFiles] = useState<File[]>([])
@@ -23,27 +26,26 @@ function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loading, setLoading] = useState(false)
   const [stage, setStage] = useState<ProcessingStage>('idle')
-  const [chat, setChat] = useState<boolean>(false)
+  const [chat, setChat] = useState(false)
   const [error, setError] = useState('')
-  const [uid, setUid] = useState<string>('')
+  const [uid, setUid] = useState(() => uuidv4())
   const [isDocsCollapsed, setIsDocsCollapsed] = useState(false)
-  const [advanceTextDetection, setAdvanceTextDetection] = useState<boolean>(false)
+  const [advanceTextDetection, setAdvanceTextDetection] = useState(false)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
-  // Initialize unique session ID
-  useEffect(() => {
-    setUid(uuidv4())
-  }, [])
+  const isFormValid =
+    question.trim().length > 0 &&
+    notesFiles.length > 0 &&
+    notesFiles.length <= 3 &&
+    syllabusFiles.length === 1
 
-  // Auto-scroll to latest message or indicator
   useEffect(() => {
     if (messages.length > 0 || loading) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
   }, [messages, loading, stage])
 
-  // Reset session handler
   const handleResetSession = () => {
     if (loading) return
     setUid(uuidv4())
@@ -58,264 +60,124 @@ function App() {
     setAdvanceTextDetection(false)
   }
 
-  // For sequential Polling 
-  const pollForResult = async (sessionId: string, currentQ: string) => {
-    const maxAttempts = 150; // 150 * 2000 / 60 = 5mins
-    const pollingInterval = 2000; // 2s
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, pollingInterval));
-      let pollRes;
-      try {
-        pollRes = await express_api.get(`/express/result/${sessionId}`);
-      } catch (pollErr) {
-        // If server connection failed on the final attempts, throw error
-        if (attempt >= maxAttempts - 1) {
-          setError(getErrorMessage(pollErr, 'Document processing polling failed. Backend is not responding.'));
-          return;
-        }
-        continue;
-      }
-
-      const pollData = pollRes.data;
-
-      if (pollData.status === 'success') {
-        setStage('answering');
-
-        let chatsRes;
-        try {
-          chatsRes = await express_api.post(`/api/chat`, {
-            session_id: sessionId,
-            question: currentQ,
-          });
-        } catch (chatErr) {
-          setError(getErrorMessage(chatErr, 'Documents processed, but AI service failed to respond or generate an answer.'));
-          return;
-        }
-
-        const chatData = chatsRes.data;
-
-        if (chatData.error || !chatData.answer) {
-          throw setError(chatData.error || 'AI service did not return an answer. Please try asking again.');
-        }
-
-        const newMessage: ChatMessage = {
-          id: uuidv4(),
-          question: currentQ,
-          answer: chatData.answer,
-          createdAt: new Date().toISOString(),
-        };
-
-        setMessages(prev => [...prev, newMessage]);
-        setQuestion('');
-        setChat(true);
-        setIsDocsCollapsed(true);
-
-        return;
-      }
-
-      if (pollData.status === 'failed') {
-        throw new Error(
-          pollData.error || 'Document processing failed on the backend worker.'
-        );
-      }
+  const addMessage = (question: string, answer: string, isError = false) => {
+    const message: ChatMessage = {
+      id: uuidv4(),
+      question,
+      answer,
+      createdAt: new Date().toISOString(),
+      isError,
     }
-   // setError('Document processing timed out after 5 minutes. The backend worker may be unavailable or busy.');
-  };
-
-  // Initial Document Upload + First Question Submit
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault()
-    const trimmedQuestion = question.trim()
-
-    if (!trimmedQuestion) {
-      setError('Please provide a question about your documents.')
-      return
-    }
-
-    if (notesFiles.length === 0) {
-      setError('Please upload at least one Notes PDF document.')
-      return
-    }
-
-    if (syllabusFiles.length !== 1) {
-      setError('Please upload 1 Syllabus PDF document.')
-      return
-    }
-
-    setLoading(true)
-    setStage('uploading')
-    setError('')
-    const currentQ = trimmedQuestion
-
-    try {
-      const formData = new FormData()
-      formData.append('question', currentQ)
-      notesFiles.forEach((file) => formData.append('notes_pdfs', file))
-      syllabusFiles.forEach((file) => formData.append('syllabus_pdf', file))
-      formData.append('session_id', uid)
-      formData.append('enable_advance_text_detection', String(advanceTextDetection))
-
-      let response;
-      try {
-        response = await express_api.post(`/express/upload`, formData)
-      } catch (uploadErr) {
-        const errMsg = getErrorMessage(uploadErr, 'Could not reach the server for document upload. Please verify the backend is running.');
-        setError(errMsg);
-        const errorMsg: ChatMessage = {
-          id: uuidv4(),
-          question: currentQ,
-          answer: `⚠️ **Upload Failed**: ${errMsg}`,
-          createdAt: new Date().toISOString(),
-          isError: true,
-        };
-        setMessages(prev => [...prev, errorMsg]);
-        setChat(true);
-        setQuestion('');
-        setLoading(false);
-        setStage('idle');
-        return;
-      }
-
-      const data = response.data
-
-      if (data.error) {
-        const errMsg = data.error || 'Failed to upload documents to server.';
-        setError(errMsg);
-        const errorMsg: ChatMessage = {
-          id: uuidv4(),
-          question: currentQ,
-          answer: `⚠️ **Upload Error**: ${errMsg}`,
-          createdAt: new Date().toISOString(),
-          isError: true,
-        };
-        setMessages(prev => [...prev, errorMsg]);
-        setChat(true);
-        setQuestion('');
-        setLoading(false);
-        setStage('idle');
-        return;
-      }
-
-      // Upload successful -> Transition to background processing & vectorizing
-      setStage('processing')
-
-      // Calling polling
-      try {
-        await pollForResult(uid, currentQ);
-      } catch (error) {
-        const errMsg = getErrorMessage(error, 'Document processing failed.');
-        setError(errMsg);
-        const errorMsg: ChatMessage = {
-          id: uuidv4(),
-          question: currentQ,
-          answer: `⚠️ **Processing Error**: ${errMsg}`,
-          createdAt: new Date().toISOString(),
-          isError: true,
-        };
-        setMessages(prev => [...prev, errorMsg]);
-        setChat(true);
-        setQuestion('');
-      } finally {
-        setLoading(false);
-        setStage('idle');
-      }
-
-    } catch (outerErr) {
-      const errMsg = getErrorMessage(outerErr, 'Could not reach the server. Please verify backend services are running.');
-      setError(errMsg);
-      const errorMsg: ChatMessage = {
-        id: uuidv4(),
-        question: currentQ,
-        answer: `⚠️ **System Error**: ${errMsg}`,
-        createdAt: new Date().toISOString(),
-        isError: true,
-      };
-      setMessages(prev => [...prev, errorMsg]);
-      setChat(true);
-      setQuestion('');
-      setLoading(false);
-      setStage('idle');
-    }
+    setMessages((prev) => [...prev, message])
   }
 
-  // Follow-up Chat Submit
-  const handleSubmitChat = async (event: FormEvent) => {
+  const showError = (err: unknown) => {
+    const reason = getErrorMessage(err, 'Something went wrong. Please try again.')
+    setError(reason)
+    return reason
+  }
+
+  const askQuestion = async (question: string) => {
+    setStage('answering')
+    const { data } = await express_api.post('/api/chat', { session_id: uid, question })
+
+    if (data.error || !data.answer) {
+      throw new Error(data.error || 'The AI service did not return an answer.')
+    }
+    addMessage(question, data.answer)
+  }
+
+  const uploadDocuments = async (question: string) => {
+    setStage('uploading')
+    const formData = new FormData()
+    formData.append('session_id', uid)
+    formData.append('question', question)
+    formData.append('enable_advance_text_detection', String(advanceTextDetection))
+    notesFiles.forEach((file) => formData.append('notes_pdfs', file))
+    syllabusFiles.forEach((file) => formData.append('syllabus_pdf', file))
+
+    await express_api.post('/express/upload', formData)
+  }
+
+  // The worker handles the PDFs in the background, so keep asking until it is done
+  const waitForProcessing = async () => {
+    setStage('processing')
+
+    for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL))
+
+      // one failed poll is not a reason to give up
+      const result = await express_api.get(`/express/result/${uid}`).catch(() => null)
+
+      if (result?.data.status === 'success') return
+      if (result?.data.status === 'failed') throw new Error(result.data.error)
+    }
+
+    throw new Error('Processing is taking too long. Check that the worker is running.')
+  }
+
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    const trimmedQuestion = question.trim()
-    if (!trimmedQuestion || loading) return
+    const currentQ = question.trim()
+    if (!isFormValid || loading) return
 
     setLoading(true)
-    setStage('answering')
     setError('')
-    const currentQ = trimmedQuestion
-    setQuestion('')
 
+    let indexed = false
     try {
-      const response = await express_api.post(`/api/chat`, {
-        session_id: uid,
-        question: currentQ,
-      })
-      const data = response.data
+      await uploadDocuments(currentQ)
+      await waitForProcessing()
 
-      if (data.error || !data.answer) {
-        const errMsg = data.error || 'The backend was unable to provide an answer.';
-        setError(errMsg);
-        const errorMsg: ChatMessage = {
-          id: uuidv4(),
-          question: currentQ,
-          answer: `⚠️ **Assistant Error**: ${errMsg}`,
-          createdAt: new Date().toISOString(),
-          isError: true,
-        }
-        setMessages((prev) => [...prev, errorMsg])
-        return
-      }
-
-      const newMessage: ChatMessage = {
-        id: uuidv4(),
-        question: currentQ,
-        answer: data.answer,
-        createdAt: new Date().toISOString(),
-      }
-
-      setMessages((prev) => [...prev, newMessage])
+      // from here on it's a normal chat, even if this first answer fails
+      indexed = true
+      setChat(true)
+      setIsDocsCollapsed(true)
+      setQuestion('')
+      await askQuestion(currentQ)
     } catch (err) {
-      const errMsg = getErrorMessage(err, 'Could not reach the chat backend. Please try again.');
-      setError(errMsg);
-      const errorMsg: ChatMessage = {
-        id: uuidv4(),
-        question: currentQ,
-        answer: `⚠️ **Connection Error**: ${errMsg}`,
-        createdAt: new Date().toISOString(),
-        isError: true,
+      const reason = showError(err)
+      if (indexed) {
+        addMessage(currentQ, reason, true)
+      } else {
+        // new session, so a retry doesn't index the same PDFs twice
+        setUid(uuidv4())
       }
-      setMessages((prev) => [...prev, errorMsg])
     } finally {
       setLoading(false)
       setStage('idle')
     }
   }
 
-  const isFormValid =
-    question.trim().length > 0 &&
-    notesFiles.length > 0 &&
-    notesFiles.length <= 3 &&
-    syllabusFiles.length === 1
+  const handleSubmitChat = async (event: FormEvent) => {
+    event.preventDefault()
+    const currentQ = question.trim()
+    if (!currentQ || loading) return
+
+    setLoading(true)
+    setError('')
+    setQuestion('')
+
+    try {
+      await askQuestion(currentQ)
+    } catch (err) {
+      addMessage(currentQ, showError(err), true)
+    } finally {
+      setLoading(false)
+      setStage('idle')
+    }
+  }
 
   return (
     <div className="page-shell">
-      {/* Top Application Header */}
       <Header
         onReset={handleResetSession}
-        hasSession={!!uid}
         notesCount={notesFiles.length}
         hasSyllabus={syllabusFiles.length === 1}
         isChatActive={chat}
       />
 
       <main className="main-content">
-        {/* Error notification banner */}
         {error && (
           <div className="status-toast error-toast" role="alert">
             <AlertCircle size={18} className="toast-icon" />
@@ -331,7 +193,7 @@ function App() {
           </div>
         )}
 
-        {/* Initial Hero Section (shown only before chat begins) */}
+        {/* Landing view, before the first question */}
         {!chat && (
           <div className="hero-panel">
             <div className="hero-badge">
@@ -349,7 +211,6 @@ function App() {
           </div>
         )}
 
-        {/* Collapsible Document Summary Bar (when chat is active) */}
         {chat && (
           <div className="active-docs-bar">
             <div className="docs-bar-info">
@@ -382,7 +243,7 @@ function App() {
           </div>
         )}
 
-        {/* Document Upload Area (collapsible when chat active, always visible before chat) */}
+        {/* Stays mounted before the chat starts, collapsible afterwards */}
         {(!chat || !isDocsCollapsed) && (
           <div className={chat ? 'documents-drawer' : ''}>
             <DocumentUpload
@@ -391,12 +252,11 @@ function App() {
               onNotesChange={setNotesFiles}
               onSyllabusChange={setSyllabusFiles}
               disabled={loading || chat}
-              onError={(msg) => setError(msg)}
+              onError={setError}
             />
           </div>
         )}
 
-        {/* Initial Question Form (shown only before chat starts) */}
         {!chat && (
           <section className="initial-query-section">
             <form className="query-card" onSubmit={handleSubmit}>
@@ -474,7 +334,6 @@ function App() {
           </section>
         )}
 
-        {/* Chat Message Thread */}
         {messages.length > 0 && (
           <section className="chat-thread" aria-label="Conversation thread">
             {messages.map((message) => (
@@ -483,14 +342,11 @@ function App() {
           </section>
         )}
 
-        {/* Live Processing Indicator */}
         {loading && <LoadingIndicator stage={stage} />}
 
-        {/* Ref for auto-scrolling */}
         <div ref={messagesEndRef} className="scroll-anchor" />
       </main>
 
-      {/* Sticky Bottom Chat Input Bar (active once conversation has started) */}
       {chat && (
         <footer className="sticky-footer">
           <div className="sticky-footer-inner">
@@ -499,12 +355,10 @@ function App() {
               onChange={setQuestion}
               onSubmit={handleSubmitChat}
               loading={loading}
-              isSticky={true}
+              isSticky
               placeholder="Ask a follow-up question about your notes or syllabus..."
               suggestionPrompts={messages.length === 1 ? SUGGESTION_PROMPTS : undefined}
-              onSelectSuggestion={(prompt) => {
-                setQuestion(prompt)
-              }}
+              onSelectSuggestion={setQuestion}
             />
           </div>
         </footer>

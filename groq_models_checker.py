@@ -1,14 +1,11 @@
-from groq import Groq
+"""Print the models your Groq key can use. Handy when one gets retired."""
 import os
+
 from dotenv import load_dotenv
-import pathlib 
-BASE_DIR = pathlib.Path(__file__).resolve().parent
-ENV = BASE_DIR / ".env"
-load_dotenv(ENV)
+from groq import Groq
+
+load_dotenv()
 
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
-
-models = client.models.list()
-
-for model in models.data:
+for model in client.models.list().data:
     print(model.id)

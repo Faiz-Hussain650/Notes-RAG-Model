@@ -7,13 +7,13 @@ variable "frontend_files_path" {
 }
 
 variable "cloudflare_zone_id" {
-  type = string
+  type      = string
   sensitive = true
 }
 
 variable "region_acm" {
   description = "AWS region for ACM certificate"
-  type = string
+  type        = string
 }
 
 variable "cloudflare_acc_id" {

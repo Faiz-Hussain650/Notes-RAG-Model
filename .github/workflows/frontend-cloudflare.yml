@@ -7,7 +7,6 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend-cloudflare.yml'
-    
 
   workflow_dispatch:
 
@@ -37,8 +36,8 @@ jobs:
       - name: Build
         working-directory: frontend
         env:
-          VITE_EXPRESS_URL: "https://rag-api.naamjaap.app/"
-          VITE_ENV: production
+          # e.g. https://rag-api.example.com, set it under Settings > Variables
+          VITE_EXPRESS_URL: ${{ vars.API_URL }}
         run: npm run build
 
       - name: Upload Build Artifact

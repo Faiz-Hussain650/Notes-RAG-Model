@@ -8,9 +8,9 @@ resource "cloudflare_dns_record" "rag_api_cname" {
   proxied = true
 }
 
-# Validation dns
-resource "cloudflare_dns_record" "frontend_cert" {
-  for_each = toset(["rag-api.naamjaap.app"])
+# Lets ACM prove we own the API hostname
+resource "cloudflare_dns_record" "api_cert" {
+  for_each = toset([local.api_host])
 
   zone_id = var.cloudflare_zone_id
 

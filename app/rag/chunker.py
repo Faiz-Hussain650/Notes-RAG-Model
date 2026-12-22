@@ -1,17 +1,11 @@
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from typing import List
+
+from app.core.config import CHUNK_OVERLAP, CHUNK_SIZE
 
 
-class LangchainTextChunker:
-    """
-    Uses Langchain's RecursiveCharacterTextSpiiter for production grade chunking
-    """
-
-    def __init__(self, chunk_size: int, chunk_overlap: int):
-        self.splitter=RecursiveCharacterTextSplitter(
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap
-        )
-    
-    def chunk(self, text: str)-> List[str]:
-        return self.splitter.split_text(text)
+def split_text(text: str) -> list[str]:
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+    )
+    return splitter.split_text(text)

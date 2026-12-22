@@ -1,0 +1,18 @@
+# cp terraform.tfvars.example terraform.tfvars  (git ignores the copy)
+
+domain        = "example.com"
+ai_task_count = 1
+
+# from "terraform output" in infra/bootstrap
+bucket_to_store_logs_alb = ""
+cert_name                = "cloudflare-ca.pem"
+task_role_arn            = ""
+
+# Cloudflare dashboard
+cloudflare_api     = ""
+cloudflare_zone_id = ""
+cloudflare_acc_id  = ""
+
+# Infisical
+infisical_machine_id = ""
+infisical_project_id = ""

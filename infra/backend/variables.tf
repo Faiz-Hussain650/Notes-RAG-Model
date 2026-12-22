@@ -53,3 +53,7 @@ variable "infisical_machine_id" {
 variable "infisical_project_id" {
   type = string
 }
+
+variable "ai_task_count" {
+  type = number
+}

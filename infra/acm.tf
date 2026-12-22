@@ -1,5 +1,5 @@
 resource "aws_acm_certificate" "cert" {
-  domain_name       = "rag-api.naamjaap.app"
+  domain_name       = local.api_host
   validation_method = "DNS"
   tags = {
     Name = "RAG-PROJECT-CERT"
@@ -12,6 +12,6 @@ resource "aws_acm_certificate" "cert" {
 resource "aws_acm_certificate_validation" "cert_validation_from_cloudflare" {
   certificate_arn = aws_acm_certificate.cert.arn
   validation_record_fqdns = [
-    for record in cloudflare_dns_record.frontend_cert : record.name
+    for record in cloudflare_dns_record.api_cert : record.name
   ]
 }

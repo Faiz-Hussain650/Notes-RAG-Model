@@ -1,4 +1,3 @@
-
 name: Backend - Build and Push Services to ECR
 
 on:
@@ -54,13 +53,3 @@ jobs:
           tags: |
             ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:backend-latest
             ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:backend-${{ github.sha }}
-
-  pipeline-complete:
-    name: Pipeline - Images Pushed
-    runs-on: ubuntu-latest
-    needs:
-      - backend-push
-
-    steps:
-      - name: Deployment Images Ready
-        run: echo "Backend service images have been successfully built and pushed to Amazon ECR."

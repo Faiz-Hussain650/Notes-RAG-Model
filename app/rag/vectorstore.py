@@ -1,168 +1,119 @@
 import logging
 import time
-from dotenv import load_dotenv
-from pathlib import Path
-from pydantic import BaseModel
 from typing import Literal
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-ENV_PATH = BASE_DIR / ".env"
-
-load_dotenv(dotenv_path=ENV_PATH)
-
-from qdrant_client import QdrantClient, models
+from langchain_core.documents import Document
 from langchain_qdrant import QdrantVectorStore
+from pydantic import BaseModel
+from qdrant_client import QdrantClient, models
 
-from app.core.config import (
-    QDRANT_URL,
-    QDRANT_COLLECTION,
-    VECTOR_TTL,
-    QDRANT_API_KEY,
-)
-from app.rag.rereanker import Reeranker
+from app.core.config import QDRANT_API_KEY, QDRANT_COLLECTION, QDRANT_URL, VECTOR_TTL
+from app.rag.reranker import rerank
 
 logger = logging.getLogger(__name__)
 
-class Query_classifier(BaseModel):
-    category : Literal[
-        "defination",
-        "list",
-        "explain",
-        "difference",
-        "code"
-    ]
+# How many chunks to fetch, and how similar they have to be.
+# Keep these in step with the benchmark in evals/.
+CANDIDATES = 7
+MIN_SCORE = 0.67
+
+# An explanation needs more context than a definition does
+CHUNKS_PER_TYPE = {
+    "definition": 2,
+    "list": 2,
+    "difference": 2,
+    "code": 4,
+    "explain": 5,
+}
+DEFAULT_CHUNKS = 3
+
+
+class QuestionType(BaseModel):
+    """The kind of answer a student's question is asking for."""
+
+    category: Literal["definition", "list", "explain", "difference", "code"]
+
 
 class VectorStore:
-
-    def __init__(self, embeddings):
-
-        self.embeddings = embeddings
-
-        self.client = QdrantClient(
-            url=QDRANT_URL,
-            api_key=QDRANT_API_KEY
-        )
-
-        # Get embedding dimensions
-        dimension = len(
-            embeddings.embed_query("dimension test")
-        )
-
-        # Create collection if it doesn't exist
-        if not self.client.collection_exists(
-            collection_name=QDRANT_COLLECTION
-        ):
-
-            self.client.create_collection(
-                collection_name=QDRANT_COLLECTION,
-                vectors_config=models.VectorParams(
-                    size=dimension,
-                    distance=models.Distance.COSINE
-                )
-            )
-
-        # Index payload fields for filtering
-        self.client.create_payload_index(
-            collection_name=QDRANT_COLLECTION,
-            field_name="metadata.session_id",
-            field_schema=models.PayloadSchemaType.KEYWORD
-        )
-
-        self.client.create_payload_index(
-            collection_name=QDRANT_COLLECTION,
-            field_name="metadata.expires_at",
-            field_schema=models.PayloadSchemaType.INTEGER
-        )
-
+    def __init__(self, embeddings, llm):
+        self.classifier = llm.with_structured_output(QuestionType)
+        self.client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY)
+        self._create_collection(embeddings)
         self.store = QdrantVectorStore(
             client=self.client,
             collection_name=QDRANT_COLLECTION,
-            embedding=embeddings.model,
+            embedding=embeddings,
         )
 
-        logger.info("Qdrant initialized successfully")
-
-    def add(self, session_id, texts):
-
-        expires_at = int(time.time()) + VECTOR_TTL
-
-        from langchain_core.documents import Document
-
-        documents = [
-            Document(
-                page_content=text,
-                metadata={
-                    "session_id": session_id,
-                    "expires_at": expires_at
-                }
-            )
-            for text in texts
-        ]
-
-        if documents:
-            self.store.add_documents(documents)
-
-        logger.info(
-            "Inserted %s chunks for session %s",
-            len(documents),
-            session_id
-        )
-
-    def search(self, session_id, query, agent):
-
-        current_time = int(time.time())
-
-        search_filter = models.Filter(
-            must=[
-                models.FieldCondition(
-                    key="metadata.session_id",
-                    match=models.MatchValue(
-                        value=session_id
-                    )
+    def _create_collection(self, embeddings):
+        if not self.client.collection_exists(QDRANT_COLLECTION):
+            # embed something once just to learn the vector size of the model
+            size = len(embeddings.embed_query("hello"))
+            self.client.create_collection(
+                collection_name=QDRANT_COLLECTION,
+                vectors_config=models.VectorParams(
+                    size=size, distance=models.Distance.COSINE
                 ),
-                models.FieldCondition(
-                    key="metadata.expires_at",
-                    range=models.Range(
-                        gt=current_time
-                    )
+            )
+
+        # Qdrant Cloud refuses to filter on a field that has no index
+        self.client.create_payload_index(
+            QDRANT_COLLECTION,
+            "metadata.session_id",
+            models.PayloadSchemaType.KEYWORD,
+        )
+        self.client.create_payload_index(
+            QDRANT_COLLECTION,
+            "metadata.expires_at",
+            models.PayloadSchemaType.INTEGER,
+        )
+
+    def add(self, session_id, chunks):
+        expires_at = int(time.time()) + VECTOR_TTL
+        self.store.add_documents(
+            [
+                Document(
+                    page_content=chunk,
+                    metadata={"session_id": session_id, "expires_at": expires_at},
                 )
+                for chunk in chunks
             ]
         )
 
-        docs = self.store.similarity_search_with_score(
-            query=query,
-            k=7,
-            filter=search_filter
+    def search(self, session_id, query):
+        only_this_session = models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="metadata.session_id",
+                    match=models.MatchValue(value=session_id),
+                ),
+                models.FieldCondition(
+                    key="metadata.expires_at",
+                    range=models.Range(gt=int(time.time())),
+                ),
+            ]
         )
-        docs = [ doc for doc, score in docs if score >= 0.67 ]
+        hits = self.store.similarity_search_with_score(
+            query, k=CANDIDATES, filter=only_this_session
+        )
+        docs = [doc for doc, score in hits if score >= MIN_SCORE]
+        if not docs:
+            logger.info("Nothing scored above %s for: %s", MIN_SCORE, query)
+            return []
 
-        struct_llm = agent.with_structured_output(Query_classifier)
-        decide_category = struct_llm.invoke(query)
-        match decide_category.category:
-            case "defination":
-                k=2
-            case "list":
-                k=2
-            case "explain":
-                k=5
-            case "difference":
-                k=2
-            case "code":
-                k=4
-            case _ :
-                k=3
+        best = rerank(query, docs, self._chunks_needed(query))
+        return [doc.page_content for doc in best]
 
+    def _chunks_needed(self, query):
+        try:
+            result = self.classifier.invoke(query)
+            return CHUNKS_PER_TYPE[result.category]
+        except Exception:
+            # this only tunes how much context we send, so don't fail the chat
+            logger.warning("Could not classify the question", exc_info=True)
+            return DEFAULT_CHUNKS
 
-        reranked = Reeranker(query,docs,k)
-
-        return [
-            item["document"].page_content for item in reranked.ranked_chunks
-        ]
-
-    def cleanup_expired(self):
-
-        current_time = int(time.time())
-
+    def delete_expired(self):
         self.client.delete(
             collection_name=QDRANT_COLLECTION,
             points_selector=models.FilterSelector(
@@ -170,17 +121,9 @@ class VectorStore:
                     must=[
                         models.FieldCondition(
                             key="metadata.expires_at",
-                            range=models.Range(
-                                lt=current_time
-                            )
+                            range=models.Range(lt=int(time.time())),
                         )
                     ]
                 )
-            )
+            ),
         )
-
-        logger.info("Expired vectors cleaned up")
-
-    def close(self):
-
-        self.client.close()

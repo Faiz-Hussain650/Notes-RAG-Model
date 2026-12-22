@@ -1,4 +1,5 @@
 resource "aws_instance" "nginx_app" {
+  count         = var.enable_nginx ? 1 : 0
   ami           = "ami-0c7632fb77f35db43"
   instance_type = "t3.nano"
   subnet_id     = aws_subnet.rag_vpc_backend_private_subnet.id

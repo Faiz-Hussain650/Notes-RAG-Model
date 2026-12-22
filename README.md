@@ -1,453 +1,158 @@
-# 📚 Notes RAG Model
+# Notes RAG Model
 
-A Full-Stack **Retrieval-Augmented Generation (RAG)** application that allows users to upload PDF notes, process them into embeddings, and ask natural language questions to receive context-aware answers powered by Large Language Models (LLMs).
+Upload your lecture notes and a syllabus as PDFs, then ask questions about them.
+The answers only use what is in your documents.
 
 <div align="center">
-  <img width="1600" height="1161" alt="WhatsApp Image 2026-11-20 at 9 25 44 AM" src="https://github.com/user-attachments/assets/4cc04077-c2b2-4f32-8312-ff3d562f80c0" />
+  <img width="1600" height="1161" alt="NotesAssist chat" src="https://github.com/user-attachments/assets/4cc04077-c2b2-4f32-8312-ff3d562f80c0" />
 </div>
 
----
-
-## ✨ Features
-
-- 📄 Upload PDF notes
-- 🔍 Extract and preprocess document text
-- ✂️ Intelligent text chunking
-- 🧠 Generate embeddings using Hugging Face models
-- 📦 Store embeddings in Redis Vector Store
-- ⚡ Semantic similarity search
-- 🤖 Context-aware responses using Groq LLMs
-- 🌐 React frontend for chat interface
-- 🚀 Express backend for file uploads and APIs
-- 🔄 Background processing using BullMQ workers
-- 🐳 Docker support for easy deployment
-
----
-
-# 🏗️ System Architecture
+## How it works
 
 ```text
-                User
-                  │
-                  ▼
-         React Frontend (Vite)
-                  │
-                  ▼
-         Express Backend API
-                  │
-      Upload PDF / Ask Question
-                  │
-     ┌────────────┴────────────┐
-     ▼                         ▼
- BullMQ Worker           AI Service (FastAPI)
-     │                         │
- PDF Processing          Query Processing
-     │                         │
- Text Extraction      Generate Query Embedding
-     │                         │
- Chunking             Semantic Search
-     │                         │
- Embedding Generation         ▼
-     │                Retrieve Relevant Chunks
-     └──────────────► Redis Vector Store
-                              │
-                              ▼
-                     Groq Llama Model
-                              │
-                              ▼
-                         Final Answer
+Browser (React)
+   |
+   |  1. upload PDFs                          4. ask a question
+   v                                                |
+Express ----> S3                                    v
+   |                                     FastAPI AI service
+   v                                        |- search Qdrant (this session only)
+Redis queue (BullMQ)                        |- rerank with Jina
+   |                                        `- answer with Groq (gpt-oss-120b)
+   v
+Worker --2. process this PDF--> FastAPI AI service
+                                   `- 3. Docling -> chunks -> embeddings -> Qdrant
 ```
 
----
+Parsing a PDF is slow, so the upload returns right away and the browser polls
+until the worker is done. Chunks belong to a session and expire after a day.
 
-# 🛠 Tech Stack
+| Folder | What's in it |
+| --- | --- |
+| `frontend/` | React + Vite app |
+| `backend/` | Express API and the BullMQ worker |
+| `main.py`, `app/` | FastAPI service: parsing, search, answers |
+| `evals/` | Benchmark for retrieval and answer quality |
+| `infra/` | Terraform for AWS and Cloudflare, see [DEPLOY.md](DEPLOY.md) |
 
-## Frontend
+## Run it on your laptop
 
-- React
-- Vite
-- TypeScript
-- React Markdown
+Everything runs in Docker except S3, which is a real bucket in your AWS account.
 
-## Backend
+### 1. Install the tools
 
-- Express.js
-- Node.js
-- BullMQ
-- Multer
-- Redis
-
-## AI Service
-
-- FastAPI
-- LangChain
-- HuggingFace Embeddings
-- Redis Vector Store
-- Groq API
-- Llama 3
-
-## Infrastructure
-
-- Docker
-- Docker Compose
-- Redis Stack
-
----
-
-# 📂 Project Structure
-
-```text
-Notes-RAG-Model
-│
-├── frontend/              # React application
-│
-├── backend/               # Express server + BullMQ worker
-│
-├── app/
-│   ├── core/
-│   │     ├── config.py
-│   │     └── redis.py
-│   │
-│   └── rag/
-│         ├── loader.py
-│         ├── chunker.py
-│         ├── embeddings.py
-│         ├── vectorstore.py
-│         └── engine.py
-│
-├── data/                  # Sample PDFs
-│
-├── docker-compose.yml
-│
-└── README.md
-```
-
----
-
-# 🚀 Workflow
-
-## 1. Upload Notes
-
-The user uploads one or more PDF documents through the frontend.
-
-↓
-
-## 2. Background Processing
-
-BullMQ worker:
-
-- extracts text
-- splits into chunks
-- generates embeddings
-- stores vectors in Redis
-
-↓
-
-## 3. Ask Questions
-
-Users ask questions about uploaded notes.
-
-↓
-
-## 4. Retrieval
-
-The AI service:
-
-- embeds the query
-- performs semantic search
-- retrieves the most relevant chunks
-
-↓
-
-## 5. Response Generation
-
-Relevant context is sent to the Groq-hosted LLM, which generates an accurate answer.
-
----
-
-# ⚙️ Installation
-
-## Clone Repository
+Docker Desktop (give it at least 8 GB of memory under Settings > Resources), and then:
 
 ```bash
-git clone https://github.com/yourusername/Notes-RAG-Model.git
-
-cd Notes-RAG-Model
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform awscli gh
 ```
 
----
+### 2. Create the S3 bucket and the AWS roles
 
-## Environment Variables
+You need an AWS user that can create buckets and IAM roles.
 
-Create a `.env` file.
+```bash
+aws configure        # region: ap-south-1
+gh auth login
 
-```env
-GROQ_API_KEY=your_groq_api_key
+cd infra/bootstrap
+curl -fo cloudflare-ca.pem https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem
+echo "github_sub_prefix = \"$(gh api repos/Faiz-Hussain650/Notes-RAG-Model/actions/oidc/customization/sub --jq .sub_claim_prefix)\"" > terraform.tfvars
+cat terraform.tfvars   # should look like repo:Faiz-Hussain650@123/Notes-RAG-Model@456
 
-REDIS_HOST=redis
-REDIS_PORT=6379
-
-PORT=3000
+terraform init
+terraform apply
+aws iam create-access-key --user-name notes-rag-local
+cd ../..
 ```
 
----
+Keep the `uploads_bucket` output and the access key, the next step needs them. The
+roles and the certificate are only used by the AWS deployment, but they are free.
 
-## Run with Docker
+### 3. Fill in .env
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Where to get it |
+| --- | --- |
+| `GROQ_API_KEY` | https://console.groq.com/keys |
+| `JINA_API_KEY` | https://jina.ai/reranker (optional) |
+| `S3_BUCKET_NAME` | the `uploads_bucket` output from step 2 |
+| `S3_ACCESS_KEY`, `S3_SECRET_ACCESS_KEY` | the access key from step 2 |
+
+### 4. Start it
 
 ```bash
 docker compose up --build
 ```
 
-Services:
+The first start is slow because it installs PyTorch and downloads the embedding
+model. Wait for `Worker waiting for jobs` in the logs, then open http://localhost.
 
-| Service | Port |
-|----------|------|
-| Frontend | 5173 |
-| Backend | 3000 |
-| AI Service | 8000 |
-| Redis | 6379 |
-| Redis Insight | 8001 |
-
----
-
-# 💬 API Flow
-
-```text
-Frontend
-    │
-    ▼
-Express Backend
-    │
-    ▼
-BullMQ Queue
-    │
-    ▼
-Worker
-    │
-    ▼
-FastAPI AI Service
-    │
-    ▼
-Redis Vector Store
-    │
-    ▼
-Groq LLM
-```
-
----
-
-# 📚 Technologies Used
-
-- Retrieval-Augmented Generation (RAG)
-- Semantic Search
-- Vector Databases
-- LangChain
-- Hugging Face Embeddings
-- Redis Stack
-- BullMQ
-- FastAPI
-- Express
-- Docker
-
----
-
-# 🚀 Future Improvements
-
-- Authentication
-- Multiple user workspaces
-- Conversation history
-- Hybrid search (Keyword + Semantic)
-- Document metadata filtering
-- Streaming responses
-- Citation support
-- Multi-document collections
-- Better reranking
-
----
-
-# 🤝 Contributing
-
-Contributions are welcome!
-
-1. Fork the repository
-2. Create a feature branch
+Upload one to three notes PDFs **and** one syllabus PDF (both are required), type a
+question and press Generate Answer. The very first PDF takes longer, Docling
+downloads its layout model for it.
 
 ```bash
-git checkout -b feature-name
+docker compose down      # stop
+docker compose down -v   # stop and delete the stored vectors and models
 ```
 
-3. Commit changes
+### When something goes wrong
+
+| What you see | Why |
+| --- | --- |
+| `Missing environment variables: ...` | Something in `.env` is still empty |
+| `dependency failed to start: ... AiService is unhealthy` | The AI service crashed or is still downloading. Check `docker compose logs aiservice` |
+| Port 80 is already allocated | Change `"80:80"` to `"8080:80"` in `docker-compose.yml` |
+| `No text found in the PDF. Is it a scan?` | OCR is off locally, use a PDF with selectable text |
+| "Couldn't find sufficient information" for everything | No chunk scored above `MIN_SCORE` in `app/rag/vectorstore.py`. Ask something more specific |
+| `429` from Groq | The free tier has a limit per minute, wait a bit |
+
+## Working on the code
+
+Run only Redis and Qdrant in Docker, and the rest directly:
 
 ```bash
-git commit -m "Added feature"
-```
+docker compose up redis qdrant
 
-4. Push
-
-```bash
-git push origin feature-name
-```
-
-5. Open a Pull Request
-
----
-
-# 📄 License
-
-This project is licensed under the MIT License.
-
----
-
-# ⭐ Support
-
-If you found this project useful:
-
-- ⭐ Star the repository
-- 🍴 Fork it
-- 🛠️ Contribute improvements
-
-It helps support future development.
-- Groq API
-- Llama 3.3 70B
-
-### Frontend (Upcoming)
-
-- React
-- Vite
-
----
-
-## 📂 Project Structure
-
-```text
-Notes-RAG-Model/
-│
-├── app/
-│   ├── loader.py
-│   ├── chunker.py
-│   ├── embeddings.py
-│   ├── vectorstore.py
-│   └── engine.py
-│    
-│
-├── data/
-│
-├── vector_store/
-│
-├── main.py
-├── requirements.txt
-│
-└── README.md
-```
-
----
-
-## ⚙️ Installation
-
-### Clone the Repository
-
-```bash
-git clone https://github.com/faiz-hussain650/Notes-RAG-Model.git
-
-cd Notes-RAG-Model
-```
-
-### Create Virtual Environment
-
-```bash
-python -m venv venv
-```
-
-### Activate Virtual Environment
-
-#### Windows
-
-```bash
-venv\Scripts\activate
-```
-
-#### Linux / macOS
-
-```bash
-source venv/bin/activate
-```
-
-### Install Dependencies
-
-```bash
+# AI service
+python3.11 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
+python server.py
+
+# Express, then the worker in another terminal
+cd backend
+cp .env.example .env   # fill in the S3 values
+npm install
+npm run express
+npm run worker
+
+# frontend, on http://localhost:5173
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
 ```
 
----
+## Benchmark
 
-## 🔑 Environment Variables
-
-Create a `.env` file in the root directory:
-
-```env
-GROQ_API_KEY=your_groq_api_key
-```
-
----
-
-## ▶️ Run the Application
+`evals/questions_with_chunks_and_relevance.json` has 45 questions with the chunks
+that should be found for each one. The PDFs they come from are not in the repo, put
+them in `evals/pdfs/` first. The AI service has to be running.
 
 ```bash
-uvicorn app.main:app --reload
+pip install -r evals/requirements.txt
+python -m evals.embeddings_to_qdrant
+python -m evals.RAG_benchmarking_pipeline
 ```
 
-Server will start at:
+It reports hit rate, recall, precision, MRR, MAP and nDCG for the search, and answer
+relevancy, correctness and hallucination for the answers.
 
-```text
-http://127.0.0.1:8000
-```
+## License
 
----
-
-## 🌱 What I Learned Building This Project
-
-- How Retrieval-Augmented Generation (RAG) works
-- Text chunking strategies
-- Embeddings and vector representations
-- Semantic search with FAISS
-- Similarity-based retrieval
-- Context injection into LLM prompts
-- Building APIs with FastAPI
-- Integrating Groq-hosted LLMs
-
----
-
-## 🔮 Future Improvements
-
-- React + Vite frontend
-- Better response formatting
-- Chat history support
-- Metadata filtering
-- Hybrid search (keyword + semantic)
-- Reranking for improved retrieval quality
-- Support for multiple document uploads
-
----
-
-## 🤝 Contributions
-
-Suggestions, issues, and improvements are welcome.
-
-Feel free to fork the repository and create a pull request.
-
----
-
-## 📜 License
-
-This project is licensed under the MIT License.
-
----
-
-## ⭐ Support
-
-If you found this project helpful, consider giving it a star on GitHub!
-
-```
-⭐ Star the repository if you like the project.
-```
-
+MIT

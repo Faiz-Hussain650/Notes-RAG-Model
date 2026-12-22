@@ -8,19 +8,19 @@ resource "aws_security_group" "rag_express" {
 
 resource "aws_vpc_security_group_ingress_rule" "rag_express-alb" {
 
-  security_group_id = aws_security_group.rag_express.id
+  security_group_id            = aws_security_group.rag_express.id
   referenced_security_group_id = var.alb_sg
-  from_port         = 3000
-  ip_protocol       = "tcp"
-  to_port           = 3000
+  from_port                    = 3000
+  ip_protocol                  = "tcp"
+  to_port                      = 3000
 }
 resource "aws_vpc_security_group_ingress_rule" "rag_express-ai" {
 
-  security_group_id = aws_security_group.rag_express.id
+  security_group_id            = aws_security_group.rag_express.id
   referenced_security_group_id = aws_security_group.rag_ai.id
-  from_port         = 3000
-  ip_protocol       = "tcp"
-  to_port           = 3000
+  from_port                    = 3000
+  ip_protocol                  = "tcp"
+  to_port                      = 3000
 }
 
 resource "aws_vpc_security_group_egress_rule" "rag_express-outbound" {
@@ -53,19 +53,19 @@ resource "aws_security_group" "rag_ai" {
 
 resource "aws_vpc_security_group_ingress_rule" "rag_ai-express" {
 
-  security_group_id = aws_security_group.rag_ai.id
+  security_group_id            = aws_security_group.rag_ai.id
   referenced_security_group_id = aws_security_group.rag_express.id
-  from_port         = 8000
-  ip_protocol       = "tcp"
-  to_port           = 8000
+  from_port                    = 8000
+  ip_protocol                  = "tcp"
+  to_port                      = 8000
 }
 resource "aws_vpc_security_group_ingress_rule" "rag_ai-worker" {
 
-  security_group_id = aws_security_group.rag_ai.id
+  security_group_id            = aws_security_group.rag_ai.id
   referenced_security_group_id = aws_security_group.rag_worker.id
-  from_port         = 8000
-  ip_protocol       = "tcp"
-  to_port           = 8000
+  from_port                    = 8000
+  ip_protocol                  = "tcp"
+  to_port                      = 8000
 }
 
 resource "aws_vpc_security_group_egress_rule" "ai-outbound" {
@@ -84,27 +84,27 @@ resource "aws_security_group" "redis" {
 
 resource "aws_vpc_security_group_ingress_rule" "redis-express" {
 
-  security_group_id = aws_security_group.redis.id
+  security_group_id            = aws_security_group.redis.id
   referenced_security_group_id = aws_security_group.rag_express.id
-  from_port         = 6379
-  ip_protocol       = "tcp"
-  to_port           = 6379
+  from_port                    = 6379
+  ip_protocol                  = "tcp"
+  to_port                      = 6379
 }
 resource "aws_vpc_security_group_ingress_rule" "redis-worker" {
 
-  security_group_id = aws_security_group.redis.id
+  security_group_id            = aws_security_group.redis.id
   referenced_security_group_id = aws_security_group.rag_worker.id
-  from_port         = 6379
-  ip_protocol       = "tcp"
-  to_port           = 6379
+  from_port                    = 6379
+  ip_protocol                  = "tcp"
+  to_port                      = 6379
 }
 resource "aws_vpc_security_group_ingress_rule" "redis-ai" {
 
-  security_group_id = aws_security_group.redis.id
+  security_group_id            = aws_security_group.redis.id
   referenced_security_group_id = aws_security_group.rag_ai.id
-  from_port         = 6379
-  ip_protocol       = "tcp"
-  to_port           = 6379
+  from_port                    = 6379
+  ip_protocol                  = "tcp"
+  to_port                      = 6379
 }
 
 resource "aws_vpc_security_group_egress_rule" "redis-outbound" {

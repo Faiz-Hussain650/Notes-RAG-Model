@@ -22,42 +22,4 @@ resource "aws_iam_role_policy_attachment" "ecs_execution_policy" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-# resource "aws_iam_role" "rag_task_role" {
-#   name = "rag-application-task-role"
-
-#   assume_role_policy = jsonencode({
-#     Version = "2012-10-17"
-
-#     Statement = [{
-#       Effect = "Allow"
-
-#       Principal = {
-#         Service = "ecs-tasks.amazonaws.com"
-#       }
-
-#       Action = "sts:AssumeRole"
-#     }]
-#   })
-# }
-
-# resource "aws_iam_role_policy" "ecs_exec_policy" {
-#   name = "rag-ecs-exec-policy"
-#   role = aws_iam_role.rag_task_role.id
-
-#   policy = jsonencode({
-#     Version = "2012-10-17"
-
-#     Statement = [{
-#       Effect = "Allow"
-
-#       Action = [
-#         "ssmmessages:CreateControlChannel",
-#         "ssmmessages:CreateDataChannel",
-#         "ssmmessages:OpenControlChannel",
-#         "ssmmessages:OpenDataChannel"
-#       ]
-
-#       Resource = "*"
-#     }]
-#   })
-# }
+# The task role (what the containers may do) is in infra/bootstrap

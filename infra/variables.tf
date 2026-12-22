@@ -1,3 +1,20 @@
+variable "domain" {
+  description = "Domain on your Cloudflare account, the app goes on rag-app. and rag-api."
+  type        = string
+}
+
+variable "ai_task_count" {
+  description = "2 survives one AZ going down, 1 is enough for a demo and costs less"
+  type        = number
+  default     = 2
+}
+
+variable "enable_nginx" {
+  description = "Standalone nginx box. No listener sends traffic to it, so it is off"
+  type        = bool
+  default     = false
+}
+
 variable "cloudflare_api" {
   type      = string
   sensitive = true
@@ -5,11 +22,6 @@ variable "cloudflare_api" {
 
 variable "cloudflare_zone_id" {
   type = string
-}
-
-variable "region_acm" {
-  type    = string
-  default = "us-east-1"
 }
 
 variable "cloudflare_acc_id" {
@@ -44,17 +56,11 @@ variable "cloudflare_ipv4_ranges" {
   ]
 }
 
-variable "acm_validation_domains" {
-  type = set(string)
-
-  default = [
-    "rag-api.naamjaap.app"
-  ]
-}
-
 variable "GITHUB_TOKEN" {
-  type      = string
-  sensitive = true
+  description = "Optional. With a token, creating the ECR repo also starts the GitHub builds"
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "task_role_arn" {

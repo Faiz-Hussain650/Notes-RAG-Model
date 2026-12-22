@@ -31,16 +31,19 @@ resource "aws_ecs_service" "backend_service" {
         dns_name = "express"
         port     = 3000
       }
+
+      timeout {
+        per_request_timeout_seconds = 120
+      }
     }
   }
 
   deployment_configuration {
     strategy = "ROLLING"
-    bake_time_in_minutes = 2
   }
 
   deployment_circuit_breaker {
-    enable = true
+    enable   = true
     rollback = true
   }
 
@@ -68,25 +71,24 @@ resource "aws_ecs_service" "worker_service" {
   }
 
   service_connect_configuration {
-  enabled   = true
-  namespace = aws_service_discovery_http_namespace.rag_internal.arn
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.rag_internal.arn
   }
 
   deployment_configuration {
     strategy = "ROLLING"
-    bake_time_in_minutes = 2
   }
 
   deployment_circuit_breaker {
-    enable = true
+    enable   = true
     rollback = true
   }
 
   depends_on = [
-  aws_service_discovery_http_namespace.rag_internal,
-  aws_ecs_service.ai_service,
-  aws_ecs_service.redis_service,
-  aws_ecs_service.backend_service
+    aws_service_discovery_http_namespace.rag_internal,
+    aws_ecs_service.ai_service,
+    aws_ecs_service.redis_service,
+    aws_ecs_service.backend_service
   ]
 }
 
@@ -95,7 +97,7 @@ resource "aws_ecs_service" "ai_service" {
   cluster         = aws_ecs_cluster.rag_project.id
   task_definition = aws_ecs_task_definition.ai_task.arn
 
-  desired_count = 2
+  desired_count = var.ai_task_count
   launch_type   = "FARGATE"
 
   network_configuration {
@@ -116,16 +118,22 @@ resource "aws_ecs_service" "ai_service" {
         dns_name = "ai"
         port     = 8000
       }
+
+      # Service Connect cuts requests off after 15 seconds by default, and
+      # parsing a PDF takes longer. Same 5 minutes as backend/worker.js.
+      timeout {
+        idle_timeout_seconds        = 300
+        per_request_timeout_seconds = 300
+      }
     }
   }
 
   deployment_configuration {
     strategy = "ROLLING"
-    bake_time_in_minutes = 2
   }
 
   deployment_circuit_breaker {
-    enable = true
+    enable   = true
     rollback = true
   }
 
@@ -166,11 +174,10 @@ resource "aws_ecs_service" "redis_service" {
 
   deployment_configuration {
     strategy = "ROLLING"
-    bake_time_in_minutes = 2
   }
 
   deployment_circuit_breaker {
-    enable = true
+    enable   = true
     rollback = true
   }
 

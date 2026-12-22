@@ -10,8 +10,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ilovepdf/ilovepdf-nodejs": "^0.3.1",
-    "@infisical/sdk": "^5.3.1",
     "axios": "^1.21.1",
     "lucide-react": "^1.70.0",
     "react": "^18.3.1",

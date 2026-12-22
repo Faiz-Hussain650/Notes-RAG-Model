@@ -12,8 +12,7 @@ interface DocumentUploadProps {
 }
 
 const MAX_NOTES_FILES = 3
-const MAX_NOTE_SIZE = 10 * 1024 * 1024 // 10 MB
-const MAX_SYLLABUS_SIZE = 10 * 1024 * 1024 // 10 MB
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // same limit as backend/index.js
 
 export const DocumentUpload: React.FC<DocumentUploadProps> = ({
   notesFiles,
@@ -29,7 +28,6 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
   const notesInputRef = useRef<HTMLInputElement>(null)
   const syllabusInputRef = useRef<HTMLInputElement>(null)
 
-  // Validate and add notes files
   const processNotesFiles = (newFiles: File[]) => {
     const validPdfs = newFiles.filter((f) => f.name.toLowerCase().endsWith('.pdf'))
     if (validPdfs.length !== newFiles.length) {
@@ -44,7 +42,7 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
     }
 
     for (const f of validPdfs) {
-      if (f.size > MAX_NOTE_SIZE) {
+      if (f.size > MAX_FILE_SIZE) {
         onError(`"${f.name}" exceeds the 10 MB file size limit.`)
         return
       }
@@ -53,7 +51,6 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
     onNotesChange(validPdfs)
   }
 
-  // Validate and add syllabus file
   const processSyllabusFiles = (newFiles: File[]) => {
     const validPdfs = newFiles.filter((f) => f.name.toLowerCase().endsWith('.pdf'))
     if (validPdfs.length !== newFiles.length) {
@@ -67,7 +64,7 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
     }
 
     const singleFile = [validPdfs[0]]
-    if (singleFile[0].size > MAX_SYLLABUS_SIZE) {
+    if (singleFile[0].size > MAX_FILE_SIZE) {
       onError(`"${singleFile[0].name}" exceeds the 10 MB limit.`)
       return
     }
@@ -124,7 +121,6 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
 
   return (
     <div className="upload-grid">
-      {/* Notes Upload Card */}
       <section className={`upload-card ${isDraggingNotes ? 'drag-active' : ''}`}>
         <div className="card-header">
           <div className="card-title-group">
@@ -225,7 +221,6 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
         )}
       </section>
 
-      {/* Syllabus Upload Card */}
       <section className={`upload-card syllabus-card ${isDraggingSyllabus ? 'drag-active' : ''}`}>
         <div className="card-header">
           <div className="card-title-group">
@@ -327,4 +322,3 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
     </div>
   )
 }
-

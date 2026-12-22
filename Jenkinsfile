@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -42,22 +41,19 @@ pipeline {
             }
         }
 
-        stage('Build Application Images') {
+        // The tag prefixes have to match infra/backend/task_def.tf, ECS pulls the -latest ones.
+        // The frontend is not here because it goes to Cloudflare Pages.
+        stage('Build and Push') {
             steps {
                 sh '''
-                    docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:frontend-$IMAGE_TAG" ./frontend
-                    docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:backend-$IMAGE_TAG" ./backend
-                    docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:aiservice-$IMAGE_TAG" -f Dockerfile .
-                '''
-            }
-        }
+                    IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY"
 
-        stage('Push Images to ECR') {
-            steps {
-                sh '''
-                    docker push "$ECR_REGISTRY/$ECR_REPOSITORY:frontend-$IMAGE_TAG"
-                    docker push "$ECR_REGISTRY/$ECR_REPOSITORY:backend-$IMAGE_TAG"
-                    docker push "$ECR_REGISTRY/$ECR_REPOSITORY:aiservice-$IMAGE_TAG"
+                    docker build --platform linux/amd64 -t "$IMAGE:backend-$IMAGE_TAG" -t "$IMAGE:backend-latest" ./backend
+                    docker build --platform linux/amd64 -t "$IMAGE:ai-$IMAGE_TAG" -t "$IMAGE:ai-latest" .
+
+                    for tag in "backend-$IMAGE_TAG" backend-latest "ai-$IMAGE_TAG" ai-latest; do
+                        docker push "$IMAGE:$tag"
+                    done
                 '''
             }
         }

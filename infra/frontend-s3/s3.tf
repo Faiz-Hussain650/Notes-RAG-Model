@@ -36,15 +36,15 @@ resource "aws_s3_bucket_public_access_block" "public_access" {
 #         Action   = "s3:GetObject"
 #         Resource = "${aws_s3_bucket.RAG_Frontend_S3.arn}/*"
 #       },
-      
-    #   {
-    #     Sid       = "PublicReadGetObject"
-    #     Effect    = "Allow"
-    #     Principal = "*"
-    #     Action    = "s3:GetObject"
-    #     Resource  = "${aws_s3_bucket.RAG_Frontend_S3.arn}/*"
-    #   }
-    
+
+#   {
+#     Sid       = "PublicReadGetObject"
+#     Effect    = "Allow"
+#     Principal = "*"
+#     Action    = "s3:GetObject"
+#     Resource  = "${aws_s3_bucket.RAG_Frontend_S3.arn}/*"
+#   }
+
 #     ]
 #   })
 # }

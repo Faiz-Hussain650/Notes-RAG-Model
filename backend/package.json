@@ -1,4 +1,6 @@
 {
+  "name": "notes-rag-backend",
+  "private": true,
   "scripts": {
     "express": "node --env-file=.env run_express.js",
     "worker": "node --env-file=.env run_worker.js",
@@ -16,7 +18,6 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "ioredis": "^5.11.1",
-    "multer": "^2.2.0",
-    "path": "^0.12.7"
+    "multer": "^2.2.0"
   }
 }

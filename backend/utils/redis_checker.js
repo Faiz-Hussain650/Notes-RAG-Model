@@ -1,58 +1,23 @@
-require('dotenv').config({
-    path: require('path').resolve(__dirname, '../.env')
-});
-
+// Debug helper: node utils/redis_checker.js
+// Prints memory usage and every upload session that is still in Redis.
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
 const Redis = require('ioredis');
 
-const redis = new Redis(process.env.REDIS_URL, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true
-});
+const redis = new Redis(process.env.REDIS_URL);
 
-async function inspectRedis() {
-    try {
-        // Total keys
-        console.log("\n--- DATABASE SIZE ---");
-        console.log(await redis.dbsize());
+async function main() {
+    console.log('keys:', await redis.dbsize());
+    console.log(await redis.info('memory'));
+    console.log(await redis.info('stats'));
 
-        // Memory information
-        console.log("\n--- MEMORY ---");
-        const memory = await redis.info('memory');
-        console.log(memory);
-
-        // Eviction and expiration statistics
-        console.log("\n--- REDIS STATS ---");
-        const stats = await redis.info('stats');
-        console.log(stats);
-
-        // Find application session keys
-        console.log("\n--- SESSION KEYS ---");
-
-        let cursor = '0';
-
-        do {
-            const [nextCursor, keys] = await redis.scan(
-                cursor,
-                'MATCH', 'user:*',
-                'COUNT', 100
-            );
-
-            cursor = nextCursor;
-
-            for (const key of keys) {
-                console.log({
-                    key,
-                    data: await redis.hgetall(key),
-                    ttl: await redis.ttl(key)
-                });
-            }
-        } while (cursor !== '0');
-
-    } catch (error) {
-        console.error("Redis inspection failed:", error);
-    } finally {
-        await redis.quit();
+    for await (const keys of redis.scanStream({ match: 'user:*', count: 100 })) {
+        for (const key of keys) {
+            console.log(key, await redis.hgetall(key), `ttl ${await redis.ttl(key)}s`);
+        }
     }
 }
 
-inspectRedis();
+main()
+    .catch((err) => console.error('Redis check failed:', err.message))
+    .finally(() => redis.quit());

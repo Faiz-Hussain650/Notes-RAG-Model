@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
+import remarkBreaks from 'remark-breaks'
+import remarkGfm from 'remark-gfm'
 import { User, Bot, Copy, Check, AlertCircle } from 'lucide-react'
 import type { ChatMessage } from '../types/chat'
 import { formatTime } from '../utils/formatters'
-import remarkGfm from "remark-gfm";
-import remarkBreaks from "remark-breaks";
 
 interface ChatMessageItemProps {
   message: ChatMessage
@@ -19,14 +19,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message }) => 
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      // Fallback
-      setCopied(false)
+      // clipboard is blocked on plain http, nothing we can do
     }
   }
 
   return (
     <article className="chat-turn-container">
-      {/* User Question */}
       <div className="message-wrapper user-wrapper">
         <div className="message-avatar user-avatar" title="You">
           <User size={16} />
@@ -40,7 +38,6 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message }) => 
         </div>
       </div>
 
-      {/* Assistant Answer */}
       <div className="message-wrapper assistant-wrapper">
         <div className={`message-avatar assistant-avatar ${message.isError ? 'error-avatar' : ''}`} title={message.isError ? 'Error Alert' : 'NotesAssist AI'}>
           {message.isError ? <AlertCircle size={16} /> : <Bot size={16} />}
@@ -101,4 +98,3 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message }) => 
     </article>
   )
 }
-

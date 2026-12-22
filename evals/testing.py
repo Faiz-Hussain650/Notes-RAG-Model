@@ -1,23 +1,22 @@
+"""Let an LLM grade how relevant each retrieved chunk is (0-4).
 
-import os
+Used to label the golden dataset. Reads input.json, writes evaluation_results.json:
+
+    python evals/testing.py
+"""
 import json
+import os
 import time
-from groq import Groq
+
 from dotenv import load_dotenv
+from groq import Groq
 
 load_dotenv()
 
-# Initialize Groq client
-client = Groq(
-    api_key=os.getenv("GROQ_API_KEY")
-)
-
 MODEL = "openai/gpt-oss-120b"
+client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-
-def evaluate_chunk(query, chunk_content, chunk_id):
-
-    prompt = f"""
+PROMPT = """
 You are an expert academic document relevance evaluator.
 
 Evaluate how relevant the following document chunk
@@ -53,114 +52,66 @@ Required JSON format:
 }}
 """
 
-    try:
 
+def grade_chunk(query, chunk_id, chunk_content):
+    prompt = PROMPT.format(query=query, chunk_id=chunk_id, chunk_content=chunk_content)
+
+    try:
         response = client.chat.completions.create(
             model=MODEL,
+            temperature=0,
+            response_format={"type": "json_object"},
             messages=[
                 {
                     "role": "system",
-                    "content": (
-                        "You are an academic RAG evaluation expert. "
-                        "Return only valid JSON."
-                    )
+                    "content": "You are an academic RAG evaluation expert. Return only valid JSON.",
                 },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
+                {"role": "user", "content": prompt},
             ],
-            temperature=0,
-            response_format={"type": "json_object"}
         )
-
-        result = json.loads(
-            response.choices[0].message.content
-        )
-
-        score = int(result["relevance_score"])
-
+        score = int(json.loads(response.choices[0].message.content)["relevance_score"])
         if score not in range(5):
-            raise ValueError(f"Invalid relevance score: {score}")
-
-        return {
-            "chunk_id": chunk_id,
-            "relevance_score": score,
-        }
-
+            raise ValueError(f"score out of range: {score}")
+        return {"chunk_id": chunk_id, "relevance_score": score}
     except Exception as e:
-
-        print(f"Error evaluating chunk {chunk_id}: {e}")
-
-        return {
-            "chunk_id": chunk_id,
-            "relevance_score": None,
-            "reason": str(e)
-        }
+        print(f"  {chunk_id} failed: {e}")
+        return {"chunk_id": chunk_id, "relevance_score": None, "reason": str(e)}
 
 
-def evaluate_dataset(input_file, output_file):
+def main():
+    with open("input.json", encoding="utf-8") as f:
+        questions = json.load(f)["questions"]
 
-    # Load complete input JSON
-    with open(input_file, "r", encoding="utf-8") as file:
-        dataset = json.load(file)
-
-    evaluation_results = []
-
-    for question in dataset["questions"]:
-
-        question_id = question["question_id"]
-        query = question["query"]
-
-        print(f"\nEvaluating Question: {question_id}")
-
-        chunk_results = []
-
+    results = []
+    for question in questions:
+        print(question["question_id"], question["query"])
+        grades = []
         for chunk in question["retrieved_chunks"]:
-
-            chunk_id = chunk["chunk_id"]
-            chunk_content = chunk["chunk_content"]
-
-            print(f"  Evaluating Chunk: {chunk_id}")
-
-            result = evaluate_chunk(
-                query=query,
-                chunk_content=chunk_content,
-                chunk_id=chunk_id
+            grades.append(
+                grade_chunk(question["query"], chunk["chunk_id"], chunk["chunk_content"])
             )
-
-            chunk_results.append(result)
-
-            # Small delay between requests
             time.sleep(0.2)
+        results.append(
+            {
+                "question_id": question["question_id"],
+                "query": question["query"],
+                "chunk_evaluations": grades,
+            }
+        )
 
-        evaluation_results.append({
-            "question_id": question_id,
-            "query": query,
-            "chunk_evaluations": chunk_results
-        })
-
-    # Save evaluation results
-    with open(output_file, "w", encoding="utf-8") as file:
-
+    with open("evaluation_results.json", "w", encoding="utf-8") as f:
         json.dump(
             {
                 "model": MODEL,
-                "total_questions": len(evaluation_results),
-                "evaluation_results": evaluation_results
+                "total_questions": len(results),
+                "evaluation_results": results,
             },
-            file,
+            f,
             indent=4,
-            ensure_ascii=False
+            ensure_ascii=False,
         )
-
-    print(f"\nEvaluation completed!")
-    print(f"Results saved to: {output_file}")
+    print(f"Graded {len(results)} questions")
 
 
 if __name__ == "__main__":
-
-    evaluate_dataset(
-        input_file="input.json",
-        output_file="evaluation_results.json"
-    )
+    main()

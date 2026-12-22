@@ -1,26 +1,21 @@
-const { InfisicalSDK } = require("@infisical/sdk");
+const { InfisicalSDK } = require('@infisical/sdk');
 
+// Logs in with the ECS task role, so there is no Infisical token to store
 async function loadSecrets() {
-    const client = new InfisicalSDK({
-        siteUrl: "https://app.infisical.com",
-    });
+    const client = new InfisicalSDK({ siteUrl: 'https://app.infisical.com' });
+    await client.auth().awsIamAuth.login({ identityId: process.env.INFISICAL_IDENTITY_ID });
 
-    await client.auth().awsIamAuth.login({
-        identityId: process.env.INFISICAL_IDENTITY_ID
-    });
-
-    const response = await client.secrets().listSecrets({
-        environment: "prod",
+    const { secrets } = await client.secrets().listSecrets({
+        environment: 'prod',
         projectId: process.env.INFISICAL_PROJECT_ID,
-        secretPath: "/",
+        secretPath: '/',
         viewSecretValue: true,
     });
 
-    for (const secret of response.secrets) {
-        process.env[secret.secretKey] = secret.secretValue;
+    for (const { secretKey, secretValue } of secrets) {
+        process.env[secretKey] = secretValue;
     }
-
-    console.log("Secrets loaded successfully");
+    console.log(`Loaded ${secrets.length} secrets from Infisical`);
 }
 
 module.exports = loadSecrets;

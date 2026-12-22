@@ -5,7 +5,7 @@ resource "aws_ecs_task_definition" "express_task" {
   cpu                      = 512
   memory                   = 1024
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn = var.task_role_arn
+  task_role_arn            = var.task_role_arn
 
   container_definitions = jsonencode([
     {
@@ -15,7 +15,7 @@ resource "aws_ecs_task_definition" "express_task" {
 
       portMappings = [
         {
-          name = "express"
+          name          = "express"
           containerPort = 3000
           hostPort      = 3000
           protocol      = "tcp"
@@ -45,7 +45,7 @@ resource "aws_ecs_task_definition" "express_task" {
           "awslogs-group"         = aws_cloudwatch_log_group.ai_backend_logs.name
           "awslogs-region"        = "ap-south-1"
           "awslogs-stream-prefix" = "express"
-          
+
         }
       }
 
@@ -66,7 +66,7 @@ resource "aws_ecs_task_definition" "worker_task" {
   cpu                      = 512
   memory                   = 1024
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn = var.task_role_arn
+  task_role_arn            = var.task_role_arn
 
   container_definitions = jsonencode([
     {
@@ -87,7 +87,7 @@ resource "aws_ecs_task_definition" "worker_task" {
           value = var.infisical_project_id
         },
         {
-          name = "REDIS_URL"
+          name  = "REDIS_URL"
           value = "redis://redis:6379"
         }
       ]
@@ -99,7 +99,7 @@ resource "aws_ecs_task_definition" "worker_task" {
           "awslogs-group"         = aws_cloudwatch_log_group.ai_backend_logs.name
           "awslogs-region"        = "ap-south-1"
           "awslogs-stream-prefix" = "worker"
-          
+
         }
       }
 
@@ -120,7 +120,7 @@ resource "aws_ecs_task_definition" "ai_task" {
   cpu                      = 2048
   memory                   = 4096
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn = var.task_role_arn
+  task_role_arn            = var.task_role_arn
 
   container_definitions = jsonencode([
     {
@@ -130,7 +130,7 @@ resource "aws_ecs_task_definition" "ai_task" {
 
       portMappings = [
         {
-          name = "ai"
+          name          = "ai"
           containerPort = 8000
           hostPort      = 8000
           protocol      = "tcp"
@@ -158,7 +158,7 @@ resource "aws_ecs_task_definition" "ai_task" {
         options = {
           "awslogs-group"         = aws_cloudwatch_log_group.ai_backend_logs.name
           "awslogs-region"        = "ap-south-1"
-          "awslogs-stream-prefix" = "ai"       
+          "awslogs-stream-prefix" = "ai"
         }
       }
 
@@ -205,7 +205,7 @@ resource "aws_ecs_task_definition" "redis_task" {
           "awslogs-group"         = aws_cloudwatch_log_group.ai_backend_logs.name
           "awslogs-region"        = "ap-south-1"
           "awslogs-stream-prefix" = "redis"
-          
+
         }
       }
 

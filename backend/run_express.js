@@ -1,26 +1,15 @@
-const dotenv = require("dotenv");
+const loadEnv = require('./load_env');
 
-async function startServer() {
-    try {
-        if (process.env.MACHINE === "gpu") {
-            const loadSecrets = require("./load_secrets");
-            await loadSecrets();
-        } else {
-            dotenv.config();
-        }
+async function start() {
+    await loadEnv();
 
-        const app = require("./index");
-
-        const PORT = process.env.PORT || 3000;
-
-        app.listen(PORT, "0.0.0.0", () => {
-            console.log(`Server running on port ${PORT}`);
-        });
-
-    } catch (error) {
-        console.error("Startup failed:", error);
-        process.exit(1);
-    }
+    // index.js reads process.env on import, so it has to come after loadEnv
+    const app = require('./index');
+    const port = process.env.PORT || 3000;
+    app.listen(port, '0.0.0.0', () => console.log(`Express listening on ${port}`));
 }
 
-startServer();
+start().catch((err) => {
+    console.error('Startup failed:', err);
+    process.exit(1);
+});

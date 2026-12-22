@@ -13,12 +13,12 @@ resource "cloudflare_dns_record" "frontend_app" {
 # Validation dns
 resource "cloudflare_dns_record" "frontend_cert" {
   for_each = {
-    for dns_validation_obj in aws_acm_certificate.cert.domain_validation_options : dns_validation_obj.resource_record_name  => dns_validation_obj
+    for dns_validation_obj in aws_acm_certificate.cert.domain_validation_options : dns_validation_obj.resource_record_name => dns_validation_obj
   }
   zone_id = var.cloudflare_zone_id
   name    = each.value.resource_record_name
   type    = each.value.resource_record_type
   content = each.value.resource_record_value
-  ttl = 3600
+  ttl     = 3600
   proxied = false
 }

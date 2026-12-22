@@ -26,7 +26,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  // Auto-resize textarea height
+  // grow with the text, up to 160px
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
@@ -102,4 +102,3 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     </div>
   )
 }
-
